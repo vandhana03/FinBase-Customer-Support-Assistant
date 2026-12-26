@@ -25,7 +25,8 @@ if not VECTOR_DB_PATH.is_absolute():
     VECTOR_DB_PATH = BASE_DIR / VECTOR_DB_PATH
 
 # Embedding model (local, free, lightweight)
-EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
+# EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
+EMBEDDING_MODEL_NAME = "gemini-embedding-001"
 
 # ChromaDB collection name
 COLLECTION_NAME = "finbase_knowledge_base"

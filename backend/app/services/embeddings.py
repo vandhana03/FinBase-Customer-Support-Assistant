@@ -1,46 +1,63 @@
-"""
-embeddings.py - Step 4 of the RAG pipeline.
 
-Converts text chunks and customer questions into numerical vectors
-using the free, lightweight Sentence Transformers model: all-MiniLM-L6-v2.
+from google import genai
+from google.genai import types
 
-The model is loaded only ONCE and reused for all requests.
-"""
+from app.config import LLM_API_KEY
 
-from sentence_transformers import SentenceTransformer
+EMBEDDING_MODEL = "gemini-embedding-001"
+EMBEDDING_DIMENSION = 768
 
-from app.config import EMBEDDING_MODEL_NAME
-
-# Global variable so the model loads only once in memory
-_embedding_model = None
+_client = None
 
 
-def get_embedding_model():
-    """Load the SentenceTransformer model once and return it."""
-    global _embedding_model
-    if _embedding_model is None:
-        print(f"Loading embedding model: {EMBEDDING_MODEL_NAME} ...")
-        _embedding_model = SentenceTransformer(EMBEDDING_MODEL_NAME)
-        print("Embedding model loaded successfully.")
-    return _embedding_model
+def get_embedding_client():
+    global _client
+
+    if _client is None:
+        if not LLM_API_KEY:
+            raise ValueError("LLM_API_KEY is not configured.")
+
+        _client = genai.Client(api_key=LLM_API_KEY)
+
+    return _client
 
 
 def get_embedding(text):
-    """Convert a single string (like a user question) into a list of floats."""
-    model = get_embedding_model()
-    vector = model.encode(text, normalize_embeddings=True)
-    return vector.tolist()
+    client = get_embedding_client()
+
+    response = client.models.embed_content(
+        model=EMBEDDING_MODEL,
+        contents=text,
+        config=types.EmbedContentConfig(
+            task_type="RETRIEVAL_QUERY",
+            output_dimensionality=EMBEDDING_DIMENSION,
+        ),
+    )
+
+    return response.embeddings[0].values
 
 
 def get_embeddings(texts):
-    """Convert a list of strings (document chunks) into a list of vectors."""
-    model = get_embedding_model()
-    vectors = model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
-    return vectors.tolist()
+    client = get_embedding_client()
+    all_embeddings = []
 
+    # Process small batches to avoid large memory usage.
+    batch_size = 5
 
-if __name__ == "__main__":
-    sample_text = "What are the personal loan foreclosure charges?"
-    vec = get_embedding(sample_text)
-    print(f"Model: {EMBEDDING_MODEL_NAME}")
-    print(f"Vector dimension: {len(vec)}")
+    for start in range(0, len(texts), batch_size):
+        batch = texts[start:start + batch_size]
+
+        response = client.models.embed_content(
+            model=EMBEDDING_MODEL,
+            contents=batch,
+            config=types.EmbedContentConfig(
+                task_type="RETRIEVAL_DOCUMENT",
+                output_dimensionality=EMBEDDING_DIMENSION,
+            ),
+        )
+
+        all_embeddings.extend(
+            embedding.values for embedding in response.embeddings
+        )
+
+    return all_embeddings
