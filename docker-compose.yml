@@ -1,0 +1,27 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      VECTOR_DB_PATH: /app/vector_store
+      DATA_DIR: /app/data
+      FRONTEND_URL: http://localhost
+    volumes:
+      - finbase_vector_store:/app/vector_store
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ""
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  finbase_vector_store:
