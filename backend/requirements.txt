@@ -1,11 +1,11 @@
+
 fastapi
 uvicorn
 pymupdf
-#sentence-transformers
 chromadb
+tokenizers>=0.13.2,<1
 google-genai
 python-dotenv
 pydantic
 pytest
 httpx
-
