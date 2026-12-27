@@ -18,7 +18,7 @@ from app.config import (
     TOP_K,
 )
 from app.services.embeddings import get_embedding
-from app.services.vector_store import get_collection
+from app.services.vector_store import get_collection, get_vector_store
 
 # Simple keyword rules for optional metadata filtering.
 # If a question clearly matches ONE category, we can filter to it.
@@ -152,6 +152,7 @@ def retrieve_chunks(
         return []
 
     collection = get_collection()
+    vector_store = get_vector_store()
     total_records = collection.count()
     if total_records == 0:
         return []
@@ -167,27 +168,25 @@ def retrieve_chunks(
             where_filter = {"category": detected}
 
     # First run the search (with category filter if one was confidently detected)
-    results = collection.query(
-        query_embeddings=[query_embedding],
-        n_results=n_results,
-        where=where_filter,
-        include=["documents", "metadatas", "distances"],
+    results = vector_store.similarity_search_by_vector_with_relevance_scores(
+        query_embedding,
+        k=n_results,
+        filter=where_filter,
     )
 
-    documents = results.get("documents", [[]])[0]
-    metadatas = results.get("metadatas", [[]])[0]
-    distances = results.get("distances", [[]])[0]
+    documents = [document.page_content for document, _ in results]
+    metadatas = [document.metadata for document, _ in results]
+    distances = [distance for _, distance in results]
 
     # Safety fallback: if category filter found nothing close enough, retry across all docs
     if where_filter and (not distances or min(distances) > max_distance):
-        results = collection.query(
-            query_embeddings=[query_embedding],
-            n_results=n_results,
-            include=["documents", "metadatas", "distances"],
+        results = vector_store.similarity_search_by_vector_with_relevance_scores(
+            query_embedding,
+            k=n_results,
         )
-        documents = results.get("documents", [[]])[0]
-        metadatas = results.get("metadatas", [[]])[0]
-        distances = results.get("distances", [[]])[0]
+        documents = [document.page_content for document, _ in results]
+        metadatas = [document.metadata for document, _ in results]
+        distances = [distance for _, distance in results]
 
     semantic_hits = []
     for doc_text, metadata, distance in zip(documents, metadatas, distances):

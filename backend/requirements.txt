@@ -8,3 +8,6 @@ python-dotenv
 pydantic
 pytest
 httpx
+langchain
+langchain-community
+langchain-text-splitters

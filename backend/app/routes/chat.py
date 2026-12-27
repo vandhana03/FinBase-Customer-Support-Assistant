@@ -8,6 +8,7 @@ Endpoints:
 """
 
 import logging
+import re
 import time
 from fastapi import APIRouter, HTTPException, Request
 
@@ -31,6 +32,26 @@ answer_cache = {}
 MAX_CONVERSATIONS = 100
 MAX_MESSAGES_PER_SESSION = 10
 MAX_ANSWER_CACHE_ENTRIES = 100
+GREETING_RESPONSE = (
+    "Hi there! Welcome to FinBase Support. I'm your virtual assistant and can "
+    "help with accounts, UPI and payments, credit cards, loans, fixed deposits, "
+    "and KYC. What can I help you with today?"
+)
+SOCIAL_GREETING_RESPONSE = (
+    "Hi! I'm doing well, thank you for asking. I'm your FinBase support "
+    "assistant and can help with accounts, UPI and payments, credit cards, "
+    "loans, fixed deposits, and KYC. What can I help you with today?"
+)
+GREETINGS = {
+    "hi",
+    "hello",
+    "hey",
+    "hi there",
+    "hello there",
+    "good morning",
+    "good afternoon",
+    "good evening",
+}
 
 
 def prune_conversation_store():
@@ -44,6 +65,24 @@ def prune_conversation_store():
 
 def cache_key(question):
     return " ".join((question or "").strip().lower().split())
+
+
+def is_greeting(question):
+    normalized = re.sub(r"[^a-z0-9]+", " ", (question or "").casefold()).strip()
+    if normalized in GREETINGS:
+        return True
+    return re.fullmatch(
+        r"(?:hi|hello|hey)(?: there)? "
+        r"(?:how are you(?: doing)?(?: today)?|how is it going|hows it going)",
+        normalized,
+    ) is not None
+
+
+def greeting_response(question):
+    normalized = re.sub(r"[^a-z0-9]+", " ", (question or "").casefold()).strip()
+    if "how are you" in normalized or "how is it going" in normalized or "hows it going" in normalized:
+        return SOCIAL_GREETING_RESPONSE
+    return GREETING_RESPONSE
 
 
 def put_answer_cache(question, answer, sources, grounded):
@@ -110,6 +149,24 @@ def chat(request: ChatRequest, http_request: Request):
         raise HTTPException(status_code=400, detail="Invalid conversation ID.")
     history = conversation_store.get(conversation_id, [])
     prune_conversation_store()
+
+    if is_greeting(question):
+        answer = greeting_response(question)
+        greeting_history = conversation_store.setdefault(conversation_id, [])
+        greeting_history.extend(
+            [
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": answer},
+            ]
+        )
+        conversation_store[conversation_id] = greeting_history[-MAX_MESSAGES_PER_SESSION:]
+        prune_conversation_store()
+        return ChatResponse(
+            answer=answer,
+            sources=[],
+            grounded=True,
+            conversation_id=conversation_id,
+        )
 
     # Check if the vector store actually has indexed PDF chunks
     try:

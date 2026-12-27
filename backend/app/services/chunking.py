@@ -12,75 +12,22 @@ Splits cleaned documents into meaningful, section-aware chunks so that:
 import re
 
 from app.config import CHUNK_SIZE, CHUNK_OVERLAP
+from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
 def split_text_recursively(text, chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP, separators=None):
     """
-    Beginner-friendly recursive character text splitter.
-
-    Tries to split on paragraphs first ("\\n\\n"), then lines ("\\n"),
-    then sentences (". "), then spaces (" "), so sentences stay intact
-    while keeping each chunk close to `chunk_size` with `chunk_overlap`.
+    Split text recursively on paragraphs, lines, sentences, then spaces.
     """
-    if separators is None:
-        separators = ["\n\n", "\n", ". ", " ", ""]
-
-    text = text.strip()
-    if len(text) <= chunk_size:
-        return [text] if text else []
-
-    # Pick the largest separator that actually exists in the text
-    chosen_separator = ""
-    for sep in separators:
-        if sep == "" or sep in text:
-            chosen_separator = sep
-            break
-
-    if chosen_separator == "":
-        # Fallback: hard slice by characters
-        chunks = []
-        step = max(1, chunk_size - chunk_overlap)
-        for start in range(0, len(text), step):
-            piece = text[start : start + chunk_size].strip()
-            if piece:
-                chunks.append(piece)
-        return chunks
-
-    parts = text.split(chosen_separator)
-    chunks = []
-    current = ""
-
-    for part in parts:
-        part = part.strip()
-        if not part:
-            continue
-
-        candidate = f"{current}{chosen_separator}{part}" if current else part
-        if len(candidate) <= chunk_size:
-            current = candidate
-        else:
-            if current:
-                chunks.append(current.strip())
-                # Keep the tail of the previous chunk for overlap continuity
-                overlap_text = current[-chunk_overlap:].strip() if chunk_overlap > 0 else ""
-                candidate_with_overlap = (
-                    f"{overlap_text}{chosen_separator}{part}" if overlap_text else part
-                )
-                if len(candidate_with_overlap) <= chunk_size:
-                    current = candidate_with_overlap
-                else:
-                    current = part
-            else:
-                # A single part is still larger than chunk_size; recurse with smaller separators
-                next_separators = separators[separators.index(chosen_separator) + 1 :]
-                sub_chunks = split_text_recursively(part, chunk_size, chunk_overlap, next_separators)
-                chunks.extend(sub_chunks)
-                current = ""
-
-    if current.strip():
-        chunks.append(current.strip())
-
-    return chunks
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+        separators=separators or ["\n\n", "\n", ". ", " ", ""],
+        keep_separator="start",
+        length_function=len,
+    )
+    return splitter.split_text(text.strip())
 
 # Regex to detect major section headings like "Section 6: Prepayment..."
 SECTION_PATTERN = re.compile(r"^(Section\s+[\w.-]+\s*:\s*.+)$", re.MULTILINE)
@@ -243,7 +190,9 @@ def chunk_documents(cleaned_records, chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_
                 skipped_duplicates += 1
                 continue
             seen_fingerprints.add(fingerprint)
-            final_chunks.append(chunk)
+            final_chunks.append(
+                Document(page_content=chunk["text"], metadata=chunk["metadata"])
+            )
 
     print(
         f"Created {len(final_chunks)} unique chunks "

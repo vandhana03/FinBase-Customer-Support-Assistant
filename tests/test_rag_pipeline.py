@@ -77,9 +77,10 @@ def test_chunk_documents_deduplicates_repeated_faqs():
     ]
     chunks = chunk_documents(pages)
     assert len(chunks) == 1
-    assert chunks[0]["metadata"]["source"] == "sample_2.pdf"
-    assert chunks[0]["metadata"]["faq_id"] == "Q001"
-    assert chunks[0]["metadata"]["policy_clause"] == "PAY-SOP-001"
+    assert chunks[0].metadata["source"] == "sample_2.pdf"
+    assert chunks[0].metadata["faq_id"] == "Q001"
+    assert chunks[0].metadata["policy_clause"] == "PAY-SOP-001"
+    assert "Q001:" in chunks[0].page_content
 
 
 def test_detect_category_single_and_multi():
@@ -213,6 +214,7 @@ def test_startup_reindexes_when_embedding_model_changed():
 def test_embedding_helpers_use_openai_for_queries_and_documents():
     from app.services import embeddings
 
+    embeddings.get_embedding.cache_clear()
     response = SimpleNamespace(
         data=[
             SimpleNamespace(index=1, embedding=[2.0]),
@@ -222,8 +224,10 @@ def test_embedding_helpers_use_openai_for_queries_and_documents():
     client = SimpleNamespace(embeddings=SimpleNamespace(create=Mock(return_value=response)))
     with patch.object(embeddings, "get_openai_client", return_value=client):
         assert embeddings.get_embedding("query") == [1.0]
+        assert embeddings.get_embedding("query") == [1.0]
         assert embeddings.get_embeddings(["first", "second"]) == [[1.0], [2.0]]
 
+    embeddings.get_embedding.cache_clear()
     assert client.embeddings.create.call_args_list == [
         call(model=embeddings.EMBEDDING_MODEL_NAME, input=["query"]),
         call(model=embeddings.EMBEDDING_MODEL_NAME, input=["first", "second"]),
@@ -233,6 +237,29 @@ def test_embedding_helpers_use_openai_for_queries_and_documents():
 def test_chat_rejects_empty_question():
     response = client.post("/api/chat", json={"question": "   ", "conversation_id": "t1"})
     assert response.status_code == 400
+
+
+def test_chat_greeting_is_interactive_without_knowledge_base():
+    from app.routes.chat import conversation_store
+
+    conversation_id = "greeting-test"
+    with patch("app.routes.chat.get_store_count", side_effect=AssertionError("should not retrieve")):
+        response = client.post(
+            "/api/chat",
+            json={"question": "HI, how are you?", "conversation_id": conversation_id},
+        )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert "doing well, thank you for asking" in data["answer"]
+    assert "What can I help you with today?" in data["answer"]
+    assert data["sources"] == []
+    assert data["grounded"] is True
+    assert conversation_store[conversation_id][-1] == {
+        "role": "assistant",
+        "content": data["answer"],
+    }
+    conversation_store.pop(conversation_id, None)
 
 
 def test_chat_reports_startup_index_error_when_store_is_empty():

@@ -68,11 +68,13 @@ flowchart LR
 ## 7. RAG Pipeline Explanation
 - **Step 1 — Document Loading** (`backend/app/services/document_loader.py`): Extracts text and tables from every page using PyMuPDF.
 - **Step 2 — Preprocessing** (`backend/app/services/preprocessing.py`): Fixes `■` → `₹`, strips Table of Contents noise and `**` markdown symbols, joins wrapped lines cleanly, and preserves headings, numbers, percentages, and GST values.
-- **Step 3 — Chunking** (`backend/app/services/chunking.py`): Groups content by section heading (`Section X: ...`), splits long sections into 700-character chunks with 100-character overlap, keeps each FAQ question together with its answer, and skips repeated template/FAQ duplicates.
-- **Step 4 — Embeddings** (`backend/app/services/embeddings.py`): Uses OpenAI's configurable embedding model (`text-embedding-3-small` by default, 1536 dimensions) for document and query embeddings.
-- **Step 5 — Vector Store** (`backend/app/services/vector_store.py`): Stores chunks, embeddings, and metadata in ChromaDB (`backend/vector_store/`). Uses SHA-256 hashes to skip unchanged PDFs.
+- **Step 3 — Chunking** (`backend/app/services/chunking.py`): Groups content by section heading (`Section X: ...`), uses LangChain's `RecursiveCharacterTextSplitter` for 700-character chunks with 100-character overlap, keeps each FAQ question together with its answer, and skips repeated template/FAQ duplicates.
+- **Step 4 — Embeddings** (`backend/app/services/embeddings.py`): Uses OpenAI's configurable embedding model (`text-embedding-3-small` by default, 1536 dimensions) for document and query embeddings. Query embeddings and the OpenAI client use bounded in-memory caches.
+- **Step 5 — Vector Store** (`backend/app/services/vector_store.py`): Stores chunks, embeddings, and metadata in ChromaDB (`backend/vector_store/`). Chunks are represented as LangChain Documents, and the LangChain Community Chroma adapter handles vector searches. Uses SHA-256 hashes to skip unchanged PDFs.
 - **Step 6 — Retrieval** (`backend/app/services/retriever.py`): Embeds the question, optionally filters by category when a single product is clearly mentioned (with automatic unfiltered fallback), excludes chunks above `MAX_DISTANCE_THRESHOLD`, and returns Top-K matches with relevance scores.
-- **Step 7 — Grounded Generation** (`backend/app/services/llm_service.py`): Instructs the configured OpenAI chat model to answer strictly from retrieved excerpts, treat inputs as data (prompt injection protection), preserve numbers exactly, and abstain when context is insufficient.
+- **Step 7 — Grounded Generation** (`backend/app/services/llm_service.py`): Uses a LangChain prompt template to instruct the configured OpenAI chat model to answer strictly from retrieved excerpts, treat inputs as data (prompt injection protection), preserve numbers exactly, and abstain when context is insufficient.
+
+Standalone greetings such as "Hi" are answered immediately with a friendly prompt for the customer's support topic, without querying the knowledge base.
 
 ## 8. Dataset Description
 | File | Category | Content |
@@ -95,7 +97,7 @@ All six documents carry an effective date of **October 1, 2026**.
 ## 10. Chunking Strategy
 - **Chunk size**: `700` characters
 - **Chunk overlap**: `100` characters
-- **Separators**: `["\n\n", "\n", ". ", " ", ""]`
+- **Separators**: `["\n\n", "\n", ". ", " ", ""]` (LangChain `RecursiveCharacterTextSplitter`)
 - **Section-aware**: Keeps the parent section heading attached at the top of split chunks.
 - **FAQ-aware**: Keeps each `Qxxx` item paired with its answer in a single chunk.
 - **Deduplication**: Repeated operational boilerplate sections and cycled FAQs (`Q001`–`Q100`) are deduplicated per PDF using a normalized fingerprint so unique policies are not crowded out of Top-K retrieval.

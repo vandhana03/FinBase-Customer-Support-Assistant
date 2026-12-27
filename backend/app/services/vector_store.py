@@ -12,6 +12,7 @@ import hashlib
 import json
 from pathlib import Path
 import chromadb
+from langchain_community.vectorstores import Chroma
 
 from app.config import (
     COLLECTION_NAME,
@@ -28,6 +29,7 @@ MANIFEST_FILE = VECTOR_DB_PATH / "index_manifest.json"
 
 _client = None
 _collection = None
+_vector_store = None
 
 
 def get_collection():
@@ -41,6 +43,19 @@ def get_collection():
             metadata={"hnsw:space": "cosine", "embedding_model": EMBEDDING_MODEL_NAME},
         )
     return _collection
+
+
+def get_vector_store():
+    """Return the LangChain Chroma adapter for vector similarity searches."""
+    global _vector_store
+    if _vector_store is None:
+        get_collection()
+        _vector_store = Chroma(
+            client=_client,
+            collection_name=COLLECTION_NAME,
+            embedding_function=None,
+        )
+    return _vector_store
 
 
 def calculate_file_hash(file_path):
@@ -75,7 +90,7 @@ def index_documents(data_dir=None, force_reindex=False):
     - If a PDF is new or modified (or force_reindex=True), its old chunks
       are deleted and fresh chunks + embeddings are inserted.
     """
-    global _collection
+    global _collection, _vector_store
 
     folder = Path(data_dir) if data_dir else DATA_DIR
     if not folder.exists():
@@ -93,6 +108,7 @@ def index_documents(data_dir=None, force_reindex=False):
     if force_reindex:
         _client.delete_collection(name=COLLECTION_NAME)
         _collection = None
+        _vector_store = None
         collection = get_collection()
         save_manifest(manifest)
 
@@ -127,8 +143,8 @@ def index_documents(data_dir=None, force_reindex=False):
             print(f"No text chunks generated for {pdf_file.name}.")
             continue
 
-        texts = [chunk["text"] for chunk in chunks]
-        metadatas = [chunk["metadata"] for chunk in chunks]
+        texts = [chunk.page_content for chunk in chunks]
+        metadatas = [chunk.metadata for chunk in chunks]
         ids = [f"{pdf_file.stem}_chunk_{i:04d}" for i in range(len(chunks))]
         embeddings = get_embeddings(texts)
 
