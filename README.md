@@ -244,6 +244,10 @@ python -m app.evaluation.evaluate --compare
 python -m app.evaluation.evaluate --with-llm
 ```
 
+The end-to-end run prints and saves a per-question Markdown table to
+`backend/app/evaluation/evaluation_results.md`. Expected results come from the
+evaluation dataset; actual results and statuses are measured during that run.
+
 ## 21. Evaluation Results
 Actual retrieval evaluation was run against the existing 28-question dataset (26 answerable, 2 unanswerable).
 

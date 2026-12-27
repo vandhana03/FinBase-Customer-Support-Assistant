@@ -184,6 +184,33 @@ def test_context_fallback_is_grounded_and_has_no_citation_invention():
     assert "temporarily unavailable" in result["answer"].lower()
 
 
+def test_evaluation_results_render_as_markdown_table():
+    from app.evaluation.evaluate import render_results_table
+
+    table = render_results_table(
+        [
+            {
+                "id": "E01",
+                "question": "What is the FD minimum?",
+                "expected_answer": "₹1,000",
+            },
+            {
+                "id": "E02",
+                "question": "Unsupported query",
+                "expected_answer": "Abstain",
+            },
+        ],
+        [
+            {"id": "E01", "actual_answer": "₹1,000", "status": "PASS"},
+            {"id": "E02", "actual_answer": "I couldn't find that information.", "status": "PASS"},
+        ],
+    )
+
+    assert "| Test | Expected result | Actual result | Status |" in table
+    assert "| E01: What is the FD minimum? | ₹1,000 | ₹1,000 | Pass |" in table
+    assert "| E02: Unsupported query | Abstain | I couldn't find that information. | Pass |" in table
+
+
 def test_home_endpoint():
     response = client.get("/")
     assert response.status_code == 200

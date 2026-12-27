@@ -31,11 +31,54 @@ from app.services.vector_store import get_store_count
 
 QUESTIONS_FILE = Path(__file__).resolve().parent / "test_questions.json"
 RESULTS_FILE = Path(__file__).resolve().parent / "evaluation_results.json"
+TABLE_FILE = Path(__file__).resolve().parent / "evaluation_results.md"
 
 
 def load_questions():
     with open(QUESTIONS_FILE, "r", encoding="utf-8") as file:
         return json.load(file)
+
+
+def _markdown_cell(value, max_length=280):
+    """Keep generated table cells readable and safe for Markdown."""
+    text = " ".join(str(value or "").split()).replace("|", r"\|")
+    if len(text) > max_length:
+        text = text[: max_length - 3].rstrip() + "..."
+    return text
+
+
+def render_results_table(questions, detailed):
+    """Render measured end-to-end results as a compact Markdown table."""
+    results_by_id = {result["id"]: result for result in detailed}
+    lines = [
+        "# End-to-End Evaluation Results",
+        "",
+        "Expected results come from the evaluation dataset. Actual results below "
+        "are measured by the current run.",
+        "",
+        "| Test | Expected result | Actual result | Status |",
+        "| --- | --- | --- | --- |",
+    ]
+
+    for item in questions:
+        result = results_by_id[item["id"]]
+        expected = item.get("expected_answer") or "Abstain"
+        actual = result.get("actual_answer", "")
+        status = "Pass" if result.get("status") == "PASS" else "Fail"
+        test = f"{item['id']}: {item['question']}"
+        lines.append(
+            "| "
+            + " | ".join(
+                (
+                    _markdown_cell(test, 120),
+                    _markdown_cell(expected),
+                    _markdown_cell(actual),
+                    status,
+                )
+            )
+            + " |"
+        )
+    return "\n".join(lines)
 
 
 def evaluate_retrieval(questions, top_k=4, use_category_filter=True, retrieval_mode="semantic"):
@@ -161,7 +204,7 @@ def evaluate_end_to_end(questions, top_k=4, use_category_filter=True, retrieval_
                 "id": item["id"],
                 "question": question,
                 "type": item["type"],
-                "status": "PASS" if (answer_ok and citation_ok) else "CHECK",
+                "status": "PASS" if (answer_ok and citation_ok) else "FAIL",
                 "terms_matched": f"{len(terms_found)}/{len(key_terms)}",
                 "citation_ok": citation_ok,
                 "expected_sources": expected_sources,
@@ -253,6 +296,11 @@ def main():
             print(f"  {key}: {value}")
         report["end_to_end_summary"] = e2e_summary
         report["end_to_end_details"] = e2e_details
+        table = render_results_table(questions, e2e_details)
+        with open(TABLE_FILE, "w", encoding="utf-8") as file:
+            file.write(table + "\n")
+        print("\n" + table)
+        print(f"\nSaved end-to-end results table to: {TABLE_FILE}")
 
     with open(RESULTS_FILE, "w", encoding="utf-8") as file:
         json.dump(report, file, indent=2, ensure_ascii=False)
