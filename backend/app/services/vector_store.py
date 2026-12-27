@@ -75,6 +75,8 @@ def index_documents(data_dir=None, force_reindex=False):
     - If a PDF is new or modified (or force_reindex=True), its old chunks
       are deleted and fresh chunks + embeddings are inserted.
     """
+    global _collection
+
     folder = Path(data_dir) if data_dir else DATA_DIR
     if not folder.exists():
         print(f"Data directory not found: {folder}")
@@ -88,19 +90,26 @@ def index_documents(data_dir=None, force_reindex=False):
     collection = get_collection()
     manifest = {} if force_reindex else load_manifest()
 
-    if force_reindex and collection.count() > 0:
-        existing_ids = collection.get()["ids"]
-        if existing_ids:
-            collection.delete(ids=existing_ids)
+    if force_reindex:
+        _client.delete_collection(name=COLLECTION_NAME)
+        _collection = None
+        collection = get_collection()
+        save_manifest(manifest)
 
     indexed_files = []
     skipped_files = []
 
     for pdf_file in pdf_files:
         file_hash = calculate_file_hash(pdf_file)
-        previous_hash = manifest.get(pdf_file.name, {}).get("hash")
+        previous_entry = manifest.get(pdf_file.name, {})
+        previous_hash = previous_entry.get("hash")
 
-        if not force_reindex and previous_hash == file_hash and collection.count() > 0:
+        if (
+            not force_reindex
+            and previous_hash == file_hash
+            and previous_entry.get("embedding_model") == EMBEDDING_MODEL_NAME
+            and collection.count() > 0
+        ):
             print(f"Skipping {pdf_file.name} (already indexed and unchanged).")
             skipped_files.append(pdf_file.name)
             continue

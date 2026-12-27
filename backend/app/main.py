@@ -13,9 +13,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import FRONTEND_URL
+from app.config import EMBEDDING_MODEL_NAME, FRONTEND_URL
 from app.routes.chat import router as chat_router
-from app.services.vector_store import get_store_count, index_documents
+from app.services.vector_store import get_collection, get_store_count, index_documents
 from app.services.embeddings import get_embedding
 
 logging.basicConfig(
@@ -36,12 +36,23 @@ async def lifespan(app: FastAPI):
     startup_error = None
     try:
         count = get_store_count()
-        if count == 0:
-            logger.info("Vector store is empty. Checking backend/data/ for PDFs to index...")
-            result = index_documents(force_reindex=False)
-            count = result.get("total_chunks", get_store_count())
+        collection_metadata = get_collection().metadata or {}
+        stored_embedding_model = collection_metadata.get("embedding_model")
+        if count > 0 and stored_embedding_model != EMBEDDING_MODEL_NAME:
+            logger.warning(
+                "Vector store uses embedding model %s; rebuilding with %s.",
+                stored_embedding_model or "unknown",
+                EMBEDDING_MODEL_NAME,
+            )
+            result = index_documents(force_reindex=True)
+        else:
             if count == 0:
-                startup_error = "No PDF chunks could be indexed. Check backend/data/ and startup logs."
+                logger.info("Vector store is empty. Checking backend/data/ for PDFs to index...")
+            result = index_documents(force_reindex=False)
+
+        count = result.get("total_chunks", get_store_count())
+        if count == 0:
+            startup_error = "No PDF chunks could be indexed. Check backend/data/ and startup logs."
         else:
             logger.info("Vector store ready with %d stored chunks.", count)
     except Exception as error:

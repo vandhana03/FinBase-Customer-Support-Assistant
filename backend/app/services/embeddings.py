@@ -1,4 +1,6 @@
 
+import time
+
 from google import genai
 from google.genai import types
 
@@ -6,8 +8,29 @@ from app.config import LLM_API_KEY
 
 EMBEDDING_MODEL = "gemini-embedding-001"
 EMBEDDING_DIMENSION = 768
+EMBEDDING_ITEMS_PER_MINUTE = 80
 
 _client = None
+_embedding_window_started = time.monotonic()
+_embedding_items_in_window = 0
+
+
+def _wait_for_embedding_quota(item_count):
+    global _embedding_window_started, _embedding_items_in_window
+
+    now = time.monotonic()
+    elapsed = now - _embedding_window_started
+    if elapsed >= 60:
+        _embedding_window_started = now
+        _embedding_items_in_window = 0
+        elapsed = 0
+
+    if _embedding_items_in_window + item_count > EMBEDDING_ITEMS_PER_MINUTE:
+        time.sleep(max(0, 60 - elapsed))
+        _embedding_window_started = time.monotonic()
+        _embedding_items_in_window = 0
+
+    _embedding_items_in_window += item_count
 
 
 def get_embedding_client():
@@ -24,6 +47,7 @@ def get_embedding_client():
 
 def get_embedding(text):
     client = get_embedding_client()
+    _wait_for_embedding_quota(1)
 
     response = client.models.embed_content(
         model=EMBEDDING_MODEL,
@@ -41,12 +65,13 @@ def get_embeddings(texts):
     client = get_embedding_client()
     all_embeddings = []
 
-    # Process small batches to avoid large memory usage.
-    batch_size = 5
+    # Keep requests well below the provider's per-minute request quota.
+    batch_size = 20
 
     for start in range(0, len(texts), batch_size):
         batch = texts[start:start + batch_size]
 
+        _wait_for_embedding_quota(len(batch))
         response = client.models.embed_content(
             model=EMBEDDING_MODEL,
             contents=batch,
