@@ -9,7 +9,7 @@ import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 # Make backend/ importable so `from app...` works
 BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
@@ -184,7 +184,7 @@ def test_startup_reindexes_when_embedding_model_changed():
         patch("app.main.get_store_count", return_value=477),
         patch(
             "app.main.get_collection",
-            return_value=SimpleNamespace(metadata={"embedding_model": "all-MiniLM-L6-v2"}),
+            return_value=SimpleNamespace(metadata={"embedding_model": "gemini-embedding-001"}),
         ),
         patch("app.main.index_documents", return_value={"total_chunks": 477}) as index,
         patch("app.main.get_embedding"),
@@ -194,25 +194,15 @@ def test_startup_reindexes_when_embedding_model_changed():
     index.assert_called_once_with(force_reindex=True)
 
 
-def test_embedding_quota_throttle_waits_before_exceeding_limit():
+def test_embedding_helpers_use_the_local_function_for_queries_and_documents():
     from app.services import embeddings
 
-    original_window_started = embeddings._embedding_window_started
-    original_items_in_window = embeddings._embedding_items_in_window
-    try:
-        embeddings._embedding_window_started = 10.0
-        embeddings._embedding_items_in_window = embeddings.EMBEDDING_ITEMS_PER_MINUTE
-        with (
-            patch("app.services.embeddings.time.monotonic", side_effect=[20.0, 80.0]),
-            patch("app.services.embeddings.time.sleep") as sleep,
-        ):
-            embeddings._wait_for_embedding_quota(20)
+    encoder = Mock(side_effect=lambda texts: [[float(len(text))] * 384 for text in texts])
+    with patch.object(embeddings, "_embedding_function", encoder):
+        assert embeddings.get_embedding("query") == [5.0] * 384
+        assert embeddings.get_embeddings(["doc"]) == [[3.0] * 384]
 
-        sleep.assert_called_once_with(50.0)
-        assert embeddings._embedding_items_in_window == 20
-    finally:
-        embeddings._embedding_window_started = original_window_started
-        embeddings._embedding_items_in_window = original_items_in_window
+    assert encoder.call_args_list == [call(["query"]), call(["doc"])]
 
 
 def test_chat_rejects_empty_question():

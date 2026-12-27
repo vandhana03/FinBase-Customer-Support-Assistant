@@ -24,9 +24,8 @@ VECTOR_DB_PATH = Path(os.getenv("VECTOR_DB_PATH", str(BASE_DIR / "vector_store")
 if not VECTOR_DB_PATH.is_absolute():
     VECTOR_DB_PATH = BASE_DIR / VECTOR_DB_PATH
 
-# Embedding model (local, free, lightweight)
-# EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
-EMBEDDING_MODEL_NAME = "gemini-embedding-001"
+# ChromaDB's built-in ONNX MiniLM model runs locally without API quota.
+EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 
 # ChromaDB collection name
 COLLECTION_NAME = "finbase_knowledge_base"

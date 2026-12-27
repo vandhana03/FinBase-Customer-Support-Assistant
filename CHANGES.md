@@ -10,7 +10,7 @@ This document summarizes the work completed on the existing FinBase AI Customer 
 - FastAPI
 - Uvicorn
 - PyMuPDF
-- Sentence Transformers `all-MiniLM-L6-v2`
+- ChromaDB ONNX `all-MiniLM-L6-v2` embeddings
 - ChromaDB
 - Google Gemini through `google-genai`
 - React 18
