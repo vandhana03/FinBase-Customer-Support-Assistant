@@ -85,7 +85,7 @@ def reset_conversation(request: ResetRequest):
 
 
 @router.post("/chat", response_model=ChatResponse)
-def chat(request: ChatRequest):
+def chat(request: ChatRequest, http_request: Request):
     """
     Main RAG customer support endpoint.
 
@@ -114,12 +114,19 @@ def chat(request: ChatRequest):
     # Check if the vector store actually has indexed PDF chunks
     try:
         if get_store_count() == 0:
-            raise HTTPException(
-                status_code=503,
-                detail=(
+            startup_error = getattr(http_request.app.state, "startup_error", None)
+            detail = (
+                f"Knowledge-base indexing failed at startup ({startup_error}). "
+                "Check backend logs and Gemini embedding API credentials/quota."
+                if startup_error
+                else (
                     "The knowledge base is empty. Please add sample_1.pdf to sample_6.pdf "
                     "in backend/data/ and run: python -m app.services.vector_store"
-                ),
+                )
+            )
+            raise HTTPException(
+                status_code=503,
+                detail=detail,
             )
     except HTTPException:
         raise

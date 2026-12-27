@@ -5,8 +5,10 @@ Run from the root project folder:
     pytest
 """
 
+import asyncio
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 # Make backend/ importable so `from app...` works
@@ -171,9 +173,67 @@ def test_home_endpoint():
     assert response.json()["message"] == "FinBase API is running"
 
 
+def test_startup_reindexes_when_embedding_model_changed():
+    from app.main import lifespan
+
+    async def start_and_stop():
+        async with lifespan(app):
+            pass
+
+    with (
+        patch("app.main.get_store_count", return_value=477),
+        patch(
+            "app.main.get_collection",
+            return_value=SimpleNamespace(metadata={"embedding_model": "all-MiniLM-L6-v2"}),
+        ),
+        patch("app.main.index_documents", return_value={"total_chunks": 477}) as index,
+        patch("app.main.get_embedding"),
+    ):
+        asyncio.run(start_and_stop())
+
+    index.assert_called_once_with(force_reindex=True)
+
+
+def test_embedding_quota_throttle_waits_before_exceeding_limit():
+    from app.services import embeddings
+
+    original_window_started = embeddings._embedding_window_started
+    original_items_in_window = embeddings._embedding_items_in_window
+    try:
+        embeddings._embedding_window_started = 10.0
+        embeddings._embedding_items_in_window = embeddings.EMBEDDING_ITEMS_PER_MINUTE
+        with (
+            patch("app.services.embeddings.time.monotonic", side_effect=[20.0, 80.0]),
+            patch("app.services.embeddings.time.sleep") as sleep,
+        ):
+            embeddings._wait_for_embedding_quota(20)
+
+        sleep.assert_called_once_with(50.0)
+        assert embeddings._embedding_items_in_window == 20
+    finally:
+        embeddings._embedding_window_started = original_window_started
+        embeddings._embedding_items_in_window = original_items_in_window
+
+
 def test_chat_rejects_empty_question():
     response = client.post("/api/chat", json={"question": "   ", "conversation_id": "t1"})
     assert response.status_code == 400
+
+
+def test_chat_reports_startup_index_error_when_store_is_empty():
+    original_error = getattr(app.state, "startup_error", None)
+    app.state.startup_error = "Vector store startup failed: ClientError (provider code 429)"
+    try:
+        with patch("app.routes.chat.get_store_count", return_value=0):
+            response = client.post(
+                "/api/chat",
+                json={"question": "Can I open a zero-balance account?", "conversation_id": "t-empty"},
+            )
+    finally:
+        app.state.startup_error = original_error
+
+    assert response.status_code == 503
+    assert "provider code 429" in response.json()["detail"]
 
 
 def test_reset_conversation_is_session_specific():

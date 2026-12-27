@@ -26,6 +26,7 @@ Thumbs.db
 *.log
 
 # Generated vector-store files
+backend/vector_store/
 **/data_level0.bin
 **/chroma.sqlite3
 *.bin

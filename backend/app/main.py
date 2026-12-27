@@ -56,7 +56,15 @@ async def lifespan(app: FastAPI):
         else:
             logger.info("Vector store ready with %d stored chunks.", count)
     except Exception as error:
-        startup_error = f"Vector store startup failed: {type(error).__name__}"
+        provider_code = getattr(error, "code", None)
+        code_detail = (
+            f" (provider code {provider_code})"
+            if isinstance(provider_code, int)
+            else ""
+        )
+        startup_error = (
+            f"Vector store startup failed: {type(error).__name__}{code_detail}"
+        )
         logger.exception("Vector store startup failed")
     app.state.startup_error = startup_error
     try:

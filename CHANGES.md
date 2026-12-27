@@ -51,6 +51,8 @@ Changes:
 
 - Startup now records vector-store indexing failures in application state.
 - Startup reports the number of indexed chunks.
+- Startup rebuilds a stale vector index when its embedding model differs from the configured model.
+- Empty-knowledge-base chat errors now expose safe startup failure details, including provider status codes.
 - Startup attempts to warm the embedding model.
 - `/api/status` can report degraded startup state instead of silently failing.
 - CORS origin handling includes the React development origins.

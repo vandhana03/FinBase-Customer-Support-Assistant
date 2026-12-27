@@ -1,7 +1,7 @@
 # FinBase AI Customer Support Assistant (RAG)
 
 ## 1. Project Title
-**FinBase AI Customer Support Assistant** — A Retrieval-Augmented Generation (RAG) customer support web application built with Python, FastAPI, LangChain, Sentence Transformers, ChromaDB, Gemini, and React.
+**FinBase AI Customer Support Assistant** — A Retrieval-Augmented Generation (RAG) customer support web application built with Python, FastAPI, Google Gemini, ChromaDB, and React.
 
 ## 2. Problem Statement
 General-purpose chatbots answer financial questions using pretrained knowledge, which often leads to outdated, wrong, or hallucinated figures (interest rates, penalties, GST charges, KYC rules, and UPI limits).
@@ -18,7 +18,7 @@ This project implements a complete, beginner-friendly end-to-end RAG pipeline:
 - Table extraction formatted as structured `Header: Value` text
 - Broken Rupee symbol (`■` → `₹`) cleanup and repeated FAQ/clause deduplication
 - Section-aware chunking with source, page, section, category, clause, and effective-date metadata
-- Local free semantic embeddings (`all-MiniLM-L6-v2`) with persistent ChromaDB storage
+- Gemini semantic embeddings (`gemini-embedding-001`, 768 dimensions) with persistent ChromaDB storage
 - SHA-256 hash manifest (`vector_store/index_manifest.json`) to avoid duplicate indexing
 - Cosine distance threshold + strict grounded prompting to prevent hallucinations
 - Safe abstention for unsupported questions (e.g., 30-year home loans, car loans)
@@ -35,7 +35,7 @@ This project implements a complete, beginner-friendly end-to-end RAG pipeline:
 | Backend API | FastAPI + Uvicorn | Clean REST APIs with automatic `/docs` Swagger UI |
 | PDF Extraction | PyMuPDF (`fitz`) | Fast text + table extraction per page |
 | Chunking | LangChain `RecursiveCharacterTextSplitter` | Easy paragraph/sentence-aware splitting with overlap |
-| Embeddings | Sentence Transformers (`all-MiniLM-L6-v2`) | Free, local, lightweight semantic vectors |
+| Embeddings | Google Gemini Embeddings API (`gemini-embedding-001`) | Uses the same configured Google GenAI credentials as answer generation |
 | Vector Database | ChromaDB (persistent disk) | Simple local setup with metadata filtering |
 | LLM | Google Gemini (`google-genai`) | Fast grounded generation with configurable model via `.env` |
 | Frontend | React.js + Vite | Simple modular component-based chat interface |
@@ -48,7 +48,7 @@ flowchart LR
         PDF["6 FinBase PDFs (sample_1..6.pdf)"] --> Loader["document_loader.py (PyMuPDF)"]
         Loader --> Prep["preprocessing.py (Clean & Fix ₹)"]
         Prep --> Chunk["chunking.py (Section-Aware + Dedup)"]
-        Chunk --> Embed["embeddings.py (all-MiniLM-L6-v2)"]
+        Chunk --> Embed["embeddings.py (Gemini gemini-embedding-001)"]
         Embed --> DB["vector_store.py (ChromaDB Persistent)"]
     end
 
@@ -69,7 +69,7 @@ flowchart LR
 - **Step 1 — Document Loading** (`backend/app/services/document_loader.py`): Extracts text and tables from every page using PyMuPDF.
 - **Step 2 — Preprocessing** (`backend/app/services/preprocessing.py`): Fixes `■` → `₹`, strips Table of Contents noise and `**` markdown symbols, joins wrapped lines cleanly, and preserves headings, numbers, percentages, and GST values.
 - **Step 3 — Chunking** (`backend/app/services/chunking.py`): Groups content by section heading (`Section X: ...`), splits long sections into 700-character chunks with 100-character overlap, keeps each FAQ question together with its answer, and skips repeated template/FAQ duplicates.
-- **Step 4 — Embeddings** (`backend/app/services/embeddings.py`): Loads `all-MiniLM-L6-v2` once and encodes normalized vectors.
+- **Step 4 — Embeddings** (`backend/app/services/embeddings.py`): Calls Gemini's `gemini-embedding-001` model for document and query embeddings (768 dimensions).
 - **Step 5 — Vector Store** (`backend/app/services/vector_store.py`): Stores chunks, embeddings, and metadata in ChromaDB (`backend/vector_store/`). Uses SHA-256 hashes to skip unchanged PDFs.
 - **Step 6 — Retrieval** (`backend/app/services/retriever.py`): Embeds the question, optionally filters by category when a single product is clearly mentioned (with automatic unfiltered fallback), excludes chunks above `MAX_DISTANCE_THRESHOLD`, and returns Top-K matches with relevance scores.
 - **Step 7 — Grounded Generation** (`backend/app/services/llm_service.py`): Instructs Gemini to answer strictly from retrieved excerpts, treat inputs as data (prompt injection protection), preserve numbers exactly, and abstain when context is insufficient.
@@ -101,16 +101,16 @@ All six documents carry an effective date of **October 1, 2026**.
 - **Deduplication**: Repeated operational boilerplate sections and cycled FAQs (`Q001`–`Q100`) are deduplicated per PDF using a normalized fingerprint so unique policies are not crowded out of Top-K retrieval.
 
 ## 11. Embedding Model
-- Model: `sentence-transformers/all-MiniLM-L6-v2`
-- Normalized embeddings (`normalize_embeddings=True`) with cosine distance in ChromaDB
-- Loaded once in memory and reused for both ingestion and query embedding
+- Model: `gemini-embedding-001` (768 dimensions)
+- Uses `LLM_API_KEY` (or `GEMINI_API_KEY`) from the backend environment for indexing and query embedding
+- ChromaDB uses cosine distance; the stored index is rebuilt at startup if its recorded embedding model differs from the configured model
 
 ## 12. Vector Database
 - **ChromaDB** persistent client stored at `backend/vector_store/`
 - Collection name: `finbase_knowledge_base`
 - Space: `cosine`
 - Duplicate-indexing protection via SHA-256 hash manifest (`backend/vector_store/index_manifest.json`)
-- On FastAPI startup, if the store is empty and PDFs exist in `backend/data/`, ingestion runs automatically.
+- On FastAPI startup, if the store is empty or uses a different embedding model and PDFs exist in `backend/data/`, ingestion runs automatically.
 
 ## 13. Retrieval Strategy
 - Default `TOP_K = 4`
