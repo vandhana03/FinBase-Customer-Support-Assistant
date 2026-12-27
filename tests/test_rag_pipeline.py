@@ -151,6 +151,22 @@ def test_grounded_prompt_and_abstention_detection():
     assert is_abstention_response("The minimum FD deposit is ₹1,000.") is False
 
 
+def test_openai_chat_completion_uses_configured_model_and_returns_content():
+    from app.services import llm_service
+
+    client = Mock()
+    client.chat.completions.create.return_value = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="  grounded answer  "))]
+    )
+    with patch.object(llm_service, "get_openai_client", return_value=client):
+        assert llm_service.call_openai("ground this answer") == "grounded answer"
+
+    client.chat.completions.create.assert_called_once_with(
+        model=llm_service.OPENAI_CHAT_MODEL,
+        messages=[{"role": "user", "content": "ground this answer"}],
+    )
+
+
 def test_context_fallback_is_grounded_and_has_no_citation_invention():
     chunks = [
         {
@@ -184,7 +200,7 @@ def test_startup_reindexes_when_embedding_model_changed():
         patch("app.main.get_store_count", return_value=477),
         patch(
             "app.main.get_collection",
-            return_value=SimpleNamespace(metadata={"embedding_model": "gemini-embedding-001"}),
+            return_value=SimpleNamespace(metadata={"embedding_model": "legacy-embedding-model"}),
         ),
         patch("app.main.index_documents", return_value={"total_chunks": 477}) as index,
         patch("app.main.get_embedding"),
@@ -194,15 +210,24 @@ def test_startup_reindexes_when_embedding_model_changed():
     index.assert_called_once_with(force_reindex=True)
 
 
-def test_embedding_helpers_use_the_local_function_for_queries_and_documents():
+def test_embedding_helpers_use_openai_for_queries_and_documents():
     from app.services import embeddings
 
-    encoder = Mock(side_effect=lambda texts: [[float(len(text))] * 384 for text in texts])
-    with patch.object(embeddings, "_embedding_function", encoder):
-        assert embeddings.get_embedding("query") == [5.0] * 384
-        assert embeddings.get_embeddings(["doc"]) == [[3.0] * 384]
+    response = SimpleNamespace(
+        data=[
+            SimpleNamespace(index=1, embedding=[2.0]),
+            SimpleNamespace(index=0, embedding=[1.0]),
+        ]
+    )
+    client = SimpleNamespace(embeddings=SimpleNamespace(create=Mock(return_value=response)))
+    with patch.object(embeddings, "get_openai_client", return_value=client):
+        assert embeddings.get_embedding("query") == [1.0]
+        assert embeddings.get_embeddings(["first", "second"]) == [[1.0], [2.0]]
 
-    assert encoder.call_args_list == [call(["query"]), call(["doc"])]
+    assert client.embeddings.create.call_args_list == [
+        call(model=embeddings.EMBEDDING_MODEL_NAME, input=["query"]),
+        call(model=embeddings.EMBEDDING_MODEL_NAME, input=["first", "second"]),
+    ]
 
 
 def test_chat_rejects_empty_question():

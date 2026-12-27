@@ -6,7 +6,7 @@ Measures:
    - Precision@K
    - Recall@K (hit rate against expected source document)
    - MRR (Mean Reciprocal Rank)
-2. End-to-End Answer Quality (pass --with-llm when LLM_API_KEY is set):
+2. End-to-End Answer Quality (pass --with-llm when OPENAI_API_KEY is set):
    - Answer correctness (required key financial numbers/terms present)
    - Citation accuracy (expected PDF present in backend-generated citations)
    - Abstention accuracy (unsupported questions safely abstained)
@@ -97,7 +97,7 @@ def evaluate_retrieval(questions, top_k=4, use_category_filter=True, retrieval_m
 
 
 def evaluate_end_to_end(questions, top_k=4, use_category_filter=True, retrieval_mode="semantic"):
-    """Run full RAG (retrieval + Gemini LLM) and score correctness & abstentions."""
+    """Run full RAG (retrieval + OpenAI LLM) and score correctness & abstentions."""
     detailed = []
     correct_count = 0
     citation_correct_count = 0

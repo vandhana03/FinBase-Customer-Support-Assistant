@@ -3,8 +3,7 @@ fastapi
 uvicorn
 pymupdf
 chromadb
-tokenizers>=0.13.2,<1
-google-genai
+openai
 python-dotenv
 pydantic
 pytest

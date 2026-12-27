@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document summarizes the work completed on the existing FinBase AI Customer Support Assistant project. It does not describe a rebuild; the changes extend and improve the existing FastAPI, React, RAG, ChromaDB, and Gemini implementation.
+This document summarizes the work completed on the existing FinBase AI Customer Support Assistant project. It does not describe a rebuild; the changes extend and improve the existing FastAPI, React, RAG, ChromaDB, and OpenAI implementation.
 
 ## Technology Stack
 
@@ -10,9 +10,9 @@ This document summarizes the work completed on the existing FinBase AI Customer 
 - FastAPI
 - Uvicorn
 - PyMuPDF
-- ChromaDB ONNX `all-MiniLM-L6-v2` embeddings
+- OpenAI `text-embedding-3-small` embeddings stored in ChromaDB
 - ChromaDB
-- Google Gemini through `google-genai`
+- OpenAI chat and embeddings through the `openai` SDK
 - React 18
 - Vite
 - Pytest
@@ -32,10 +32,11 @@ Changes:
   - `TOP_K`
   - `MAX_DISTANCE_THRESHOLD`
   - `RETRIEVAL_MODE`
-  - `LLM_MODEL`
-  - `LLM_FALLBACK_MODELS`
-  - `LLM_TIMEOUT_SECONDS`
-- Set the default Gemini model to `gemini-2.5-flash`.
+  - `OPENAI_CHAT_MODEL`
+  - `OPENAI_FALLBACK_CHAT_MODELS`
+  - `OPENAI_EMBEDDING_MODEL`
+  - `OPENAI_TIMEOUT_SECONDS`
+- Configured OpenAI chat and embedding models through environment variables.
 - Added configurable semantic or hybrid retrieval.
 - Added configurable retrieval threshold and result count.
 
@@ -94,21 +95,24 @@ Changes:
 
 The measured retrieval comparison showed that hybrid retrieval did not improve the existing semantic configuration, so semantic retrieval remains the default.
 
-### Gemini Answer Generation
+### OpenAI Answer Generation and Embeddings
 
 Updated:
 
 - `backend/app/services/llm_service.py`
+- `backend/app/services/embeddings.py`
+- `backend/app/services/openai_client.py`
 
 Changes:
 
-- Added configurable Gemini fallback model support.
-- Added provider timeout handling.
-- Added bounded Gemini fallback attempts.
-- Added network/transport error markers.
+- Replaced the previous hosted LLM provider with OpenAI Chat Completions.
+- Replaced the previous local embedding function with OpenAI embeddings.
+- Shared a cached OpenAI client with configurable request timeout.
+- Added configurable chat fallback models.
 - Added a grounded context fallback for provider outages.
 - Preserved strict grounding instructions.
 - Preserved source citation construction in the backend rather than the LLM.
+- The previous local embedding index is rebuilt automatically when the configured embedding model changes.
 
 The context fallback clearly identifies that the live summarizer is unavailable and returns only retrieved policy text. It does not invent citations or financial values.
 
@@ -233,7 +237,7 @@ Measured 28-question retrieval comparison:
 | Semantic, Top-K 4, filter disabled | 0.885 | 0.981 | 0.962 | 0.962 |
 | Hybrid, Top-K 4, filter enabled | 1.000 | 0.981 | 1.000 | 0.962 |
 
-The full Gemini end-to-end score was not fabricated. Provider connectivity and rate-limit issues prevented a reproducible full run.
+The OpenAI end-to-end score has not been measured; it requires a valid API key and an index generated with the configured OpenAI embedding model.
 
 ### Documentation
 
@@ -293,7 +297,7 @@ Frontend:
 ## Remaining Submission Work
 
 1. Record the five-minute demonstration video.
-2. Complete a reliable Gemini end-to-end evaluation.
+2. Complete a reliable OpenAI end-to-end evaluation.
 3. Deploy the frontend and backend publicly.
 4. Use persistent storage or a hosted vector database for public deployment.
 5. Add a public GitHub repository URL.

@@ -1,5 +1,5 @@
 """
-llm_service.py - Grounded answer generation using Gemini.
+llm_service.py - Grounded answer generation using OpenAI.
 
 Key responsibilities:
 1. Rewrite follow-up questions into standalone search queries using chat history.
@@ -11,86 +11,67 @@ Key responsibilities:
 
 import time
 import re
-from google import genai
-from google.genai import types
 
 from app.config import (
-    LLM_API_KEY,
-    LLM_FALLBACK_MODELS,
-    LLM_MODEL,
-    LLM_TIMEOUT_SECONDS,
+    OPENAI_CHAT_MODEL,
+    OPENAI_FALLBACK_CHAT_MODELS,
 )
+from app.services.openai_client import get_openai_client
 
-FALLBACK_MODELS = LLM_FALLBACK_MODELS
+FALLBACK_MODELS = OPENAI_FALLBACK_CHAT_MODELS
 
 
-def call_gemini(prompt):
+def call_openai(prompt):
     """
-    Call Gemini with simple retry/fallback handling for temporary
-    503 (high demand), 429 (rate limit), or deprecated-model 404 errors.
+    Call OpenAI with fallback handling for temporary provider errors or
+    unavailable models.
     """
-    client = get_llm_client()
-    models_to_try = [LLM_MODEL] + [m for m in FALLBACK_MODELS if m != LLM_MODEL]
+    client = get_openai_client()
+    models_to_try = [OPENAI_CHAT_MODEL] + [
+        model for model in FALLBACK_MODELS if model != OPENAI_CHAT_MODEL
+    ]
     last_error = None
 
     for model_name in models_to_try:
-        for attempt in range(1):
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
+        try:
+            response = client.chat.completions.create(
+                model=model_name,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            content = response.choices[0].message.content if response.choices else None
+            return (content or "").strip()
+        except Exception as error:
+            last_error = error
+            error_text = str(error).lower()
+            is_recoverable = any(
+                marker in error_text
+                for marker in (
+                    "404",
+                    "not_found",
+                    "429",
+                    "rate_limit",
+                    "502",
+                    "503",
+                    "504",
+                    "timeout",
+                    "timed out",
+                    "connection",
+                    "server error",
+                    "temporarily unavailable",
                 )
-                return (response.text or "").strip()
-            except Exception as error:
-                last_error = error
-                error_text = str(error).lower()
-                is_recoverable = any(
-                    marker in error_text
-                    for marker in ("503", "unavailable", "429", "resource_exhausted", "404", "not_found")
-                    + (
-                        "502",
-                        "504",
-                        "timeout",
-                        "timed out",
-                        "server disconnected",
-                        "remoteprotocolerror",
-                        "connection",
-                    )
-                )
-                if not is_recoverable:
-                    raise
-                # Don't retry a 404 on the same model; move straight to the next fallback model
-                if "404" in error_text or "not_found" in error_text:
-                    break
-                if attempt == 0:
-                    time.sleep(2)
+            )
+            if not is_recoverable:
+                raise
+            if model_name != models_to_try[-1]:
+                time.sleep(2)
 
     raise last_error
+
 
 INSUFFICIENT_CONTEXT_MESSAGE = (
     "I couldn't find information about that in the provided FinBase knowledge base. "
     "Please contact FinBase customer support for clarification."
 )
-
-# Simple client cache so we don't recreate the Gemini client on every request
-_genai_client = None
-
-
-def get_llm_client():
-    """Create and return the Gemini API client using the API key from .env."""
-    global _genai_client
-    if not LLM_API_KEY:
-        raise ValueError(
-            "LLM_API_KEY is missing. Please add your Gemini API key in backend/.env."
-        )
-    if _genai_client is None:
-        timeout_milliseconds = max(5000, int(LLM_TIMEOUT_SECONDS * 1000))
-        _genai_client = genai.Client(
-            api_key=LLM_API_KEY,
-            http_options=types.HttpOptions(timeout=timeout_milliseconds),
-        )
-    return _genai_client
-
 
 def format_context(retrieved_chunks):
     """Format retrieved chunks clearly with source labels for the LLM prompt."""
@@ -152,7 +133,7 @@ def rewrite_followup_query(question, history):
             f"Latest Customer Question: {question}\n\n"
             "Standalone Question:"
         )
-        rewritten = call_gemini(prompt).strip('"')
+        rewritten = call_openai(prompt).strip('"')
         return rewritten if rewritten else question
     except Exception:
         # Simple beginner-friendly fallback if rewriting fails: combine previous user question
@@ -223,7 +204,7 @@ def generate_grounded_answer(question, retrieved_chunks):
         }
 
     prompt = build_grounded_prompt(question, retrieved_chunks)
-    answer = call_gemini(prompt)
+    answer = call_openai(prompt)
 
     if not answer:
         return {

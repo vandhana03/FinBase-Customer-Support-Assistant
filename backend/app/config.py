@@ -24,8 +24,8 @@ VECTOR_DB_PATH = Path(os.getenv("VECTOR_DB_PATH", str(BASE_DIR / "vector_store")
 if not VECTOR_DB_PATH.is_absolute():
     VECTOR_DB_PATH = BASE_DIR / VECTOR_DB_PATH
 
-# ChromaDB's built-in ONNX MiniLM model runs locally without API quota.
-EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
+# OpenAI embeddings are stored in ChromaDB; changing this value triggers reindexing.
+EMBEDDING_MODEL_NAME = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
 
 # ChromaDB collection name
 COLLECTION_NAME = "finbase_knowledge_base"
@@ -48,15 +48,15 @@ if RETRIEVAL_MODE not in {"semantic", "hybrid"}:
 HYBRID_SEMANTIC_WEIGHT = float(os.getenv("HYBRID_SEMANTIC_WEIGHT", "0.65"))
 HYBRID_BM25_WEIGHT = float(os.getenv("HYBRID_BM25_WEIGHT", "0.35"))
 
-# LLM settings (Gemini)
-LLM_API_KEY = os.getenv("LLM_API_KEY") or os.getenv("GEMINI_API_KEY") or ""
-LLM_MODEL = os.getenv("LLM_MODEL", "gemini-2.5-flash")
-LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "20"))
-LLM_FALLBACK_MODELS = [
+# OpenAI settings
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_CHAT_MODEL = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini")
+OPENAI_TIMEOUT_SECONDS = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "20"))
+OPENAI_FALLBACK_CHAT_MODELS = [
     model.strip()
     for model in os.getenv(
-        "LLM_FALLBACK_MODELS",
-        "gemini-flash-latest",
+        "OPENAI_FALLBACK_CHAT_MODELS",
+        "",
     ).split(",")
     if model.strip()
 ]

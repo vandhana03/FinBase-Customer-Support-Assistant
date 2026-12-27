@@ -117,7 +117,7 @@ def chat(request: ChatRequest, http_request: Request):
             startup_error = getattr(http_request.app.state, "startup_error", None)
             detail = (
                 f"Knowledge-base indexing failed at startup ({startup_error}). "
-                "Check backend logs and Gemini embedding API credentials/quota."
+                "Check backend logs and OpenAI embedding API credentials/quota."
                 if startup_error
                 else (
                     "The knowledge base is empty. Please add sample_1.pdf to sample_6.pdf "
@@ -178,11 +178,11 @@ def chat(request: ChatRequest, http_request: Request):
             standalone_query=standalone_query if standalone_query != question else None,
         )
 
-    # Step 6: Generate grounded answer using Gemini
+    # Step 6: Generate grounded answer using OpenAI
     try:
         llm_result = generate_grounded_answer(standalone_query, retrieved_chunks)
     except ValueError as error:
-        # Usually missing LLM_API_KEY
+        # Usually missing OPENAI_API_KEY
         logger.error("LLM configuration error: %s", error)
         raise HTTPException(status_code=503, detail=str(error))
     except Exception as error:
