@@ -1,5 +1,7 @@
 # FinBase AI Customer Support Assistant (RAG)
 
+**Live deployment:** [Frontend](https://vivacious-warmth-production.up.railway.app/) · [Backend API](https://finbase-customer-support-assistant-production-82265c16.up.railway.app) · [API docs](https://finbase-customer-support-assistant-production-82265c16.up.railway.app/docs)
+
 ## 1. Project Title
 **FinBase AI Customer Support Assistant** — A Retrieval-Augmented Generation (RAG) customer support web application built with Python, FastAPI, OpenAI, ChromaDB, and React.
 
@@ -276,9 +278,9 @@ Actual retrieval evaluation was run against the existing 28-question dataset (26
 These are historical retrieval scores measured with the previous local embedding model, not results from the current OpenAI embedding configuration. Reindex and rerun evaluation before treating them as a current baseline. Semantic retrieval remains the default. Full OpenAI end-to-end answer correctness, citation accuracy, and abstention accuracy have not been measured here; `--with-llm` generates a measured per-question table for that run.
 
 ## 22. Deployment URL
-- **Frontend URL**: Not deployed yet
-- **Backend API URL**: Not deployed yet
-- **API Docs URL**: Not deployed yet
+- **Frontend URL**: <https://vivacious-warmth-production.up.railway.app/>
+- **Backend API URL**: <https://finbase-customer-support-assistant-production-82265c16.up.railway.app>
+- **API Docs URL**: <https://finbase-customer-support-assistant-production-82265c16.up.railway.app/docs>
 - **5-Minute Demo Video URL**: Not recorded yet
 
 ## 23. Limitations
