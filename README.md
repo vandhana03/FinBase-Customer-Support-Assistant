@@ -34,7 +34,7 @@ This project implements a complete, beginner-friendly end-to-end RAG pipeline:
 | Language | Python 3.12 | Mature AI/ML and RAG ecosystem |
 | Backend API | FastAPI + Uvicorn | Clean REST APIs with automatic `/docs` Swagger UI |
 | PDF Extraction | PyMuPDF (`fitz`) | Fast text + table extraction per page |
-| Chunking | LangChain `RecursiveCharacterTextSplitter` | Easy paragraph/sentence-aware splitting with overlap |
+| RAG framework | LangChain, LangChain Community, LangChain Text Splitters | Document objects, Chroma adapter, and recursive splitting |
 | Embeddings | OpenAI `text-embedding-3-small` | Consistent hosted embeddings for document and query retrieval |
 | Vector Database | ChromaDB (persistent disk) | Simple local setup with metadata filtering |
 | LLM | OpenAI Chat Completions (`openai`) | Grounded generation with configurable model via `.env` |
@@ -191,10 +191,15 @@ npm install
 ```env
 OPENAI_API_KEY=your_openai_api_key_here
 OPENAI_CHAT_MODEL=gpt-4o-mini
+OPENAI_FALLBACK_CHAT_MODELS=
 OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+OPENAI_TIMEOUT_SECONDS=20
 VECTOR_DB_PATH=./vector_store
 DATA_DIR=./data
 FRONTEND_URL=http://localhost:5173
+TOP_K=4
+MAX_DISTANCE_THRESHOLD=1.15
+RETRIEVAL_MODE=semantic
 ```
 
 ### `frontend/.env` (copy from `frontend/.env.example`)
@@ -214,6 +219,15 @@ python -m app.services.vector_store
 uvicorn app.main:app --reload
 ```
 Open `http://127.0.0.1:8000/docs` to test the API.
+
+### Docker Deployment
+Copy `backend/.env.example` to `backend/.env`, add a real OpenAI API key, then run from the repository root:
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost`. The `finbase_vector_store` Docker volume persists the index across container restarts.
 
 ## 19. Running the Frontend
 From the `frontend/` folder:
@@ -259,33 +273,24 @@ Actual retrieval evaluation was run against the existing 28-question dataset (26
 | Semantic, Top-K 4, filter disabled | 0.885 | 0.981 | 0.962 | 0.962 |
 | Hybrid BM25 + semantic, Top-K 4, filter enabled | 1.000 | 0.981 | 1.000 | 0.962 |
 
-The hybrid implementation did not improve the original semantic baseline, so semantic retrieval remains the default. These retrieval scores were measured with the previous local embedding model and must be rerun after indexing with the current OpenAI embedding model. Full OpenAI end-to-end answer correctness, citation accuracy, and abstention accuracy have not been measured here.
+These are historical retrieval scores measured with the previous local embedding model, not results from the current OpenAI embedding configuration. Reindex and rerun evaluation before treating them as a current baseline. Semantic retrieval remains the default. Full OpenAI end-to-end answer correctness, citation accuracy, and abstention accuracy have not been measured here; `--with-llm` generates a measured per-question table for that run.
 
 ## 22. Deployment URL
-- **Frontend URL**: *Add your Vercel / Netlify URL after deployment*
-- **Backend API URL**: *Add your Render URL after deployment*
-- **API Docs URL**: *Add `<backend-url>/docs` after deployment*
-- **5-Minute Demo Video URL**: *Add your YouTube / Loom / Drive link after recording*
-
-## Docker Deployment
-
-Copy `backend/.env.example` to `backend/.env`, add a real OpenAI API key, then run:
-
-```bash
-docker compose up --build
-```
-
-Open `http://localhost`. The ChromaDB volume `finbase_vector_store` persists the vector index across container restarts.
+- **Frontend URL**: Not deployed yet
+- **Backend API URL**: Not deployed yet
+- **API Docs URL**: Not deployed yet
+- **5-Minute Demo Video URL**: Not recorded yet
 
 ## 23. Limitations
 - Conversation memory is stored in memory (`dict`), so chat history resets when the backend restarts.
-- Retrieval uses dense semantic search only (without BM25 keyword hybrid search or cross-encoder reranking).
-- Evaluation answer correctness checks required key terms/numbers automatically; manual spot-checking is still recommended.
+- Semantic search is the default; optional BM25 + semantic hybrid retrieval is available, but there is no cross-encoder reranking.
+- Automated answer checks use required key terms and citation matches; manual review is still recommended, especially for nuanced answers.
+- OpenAI API access, latency, quotas, and current model availability affect indexing and response generation.
 - `sample_5.pdf` FAQ entries reference "Section 4.2" for foreclosure while the body places foreclosure in "Section 6.2"; both are preserved faithfully from the source PDF.
 
 ## 24. Future Improvements
-- Add hybrid search (BM25 + vector similarity) and cross-encoder reranking
+- Improve hybrid retrieval and add cross-encoder reranking
 - Persist conversation sessions in SQLite/PostgreSQL
-- Add streaming LLM responses and response caching
-- Containerize backend and frontend with Docker and `docker-compose`
+- Add streaming LLM responses and cache expiry/invalidation
+- Add production health checks and harden the existing Docker deployment
 - Add a visual evaluation dashboard in the frontend
